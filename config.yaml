@@ -1,0 +1,50 @@
+# Single source of run settings (NFR-1).
+commodity: Wheat
+state: Madhya Pradesh
+districts:
+  Indore:  {markets: [Indore]}
+  Ujjain:  {markets: [Ujjain]}
+date_from: "2019-01-01"
+date_to: "2025-10-31"            # CEDA price data ends 2025-10-30
+
+paths:
+  boundaries: data/boundaries/mp_districts.geojson   # district polygons, EPSG:4326
+  boundary_name_field: district                       # property holding the district name
+  prices_csv: data/raw/prices.csv                     # raw mandi prices (see README)
+  cache: data/cache
+  out: data/out
+
+sentinel:
+  resolution_deg: 0.0004          # ~40 m; API caps width/height at 2500 px per request
+  max_scene_cloud: 80             # scene-level pre-filter (%)
+  cropland_collection: null       # WorldCover BYOC 0b940c63-... not on CDSE ("does not exist"); null = no cropland mask
+  cropland_class: 40              # WorldCover "cropland"
+
+ndvi:
+  max_invalid_frac: 0.7           # drop dates where >70% of pixels are cloud/no-data
+  min_valid_px: 500
+  publication_lag_days: 3
+  ffill_limit_weeks: 3
+
+prices:
+  publication_lag_days: 2
+  ffill_limit_weeks: 1
+  columns: {date: date, market: market, modal_price: modal_price, commodity: commodity}
+
+features:
+  ndvi_change_weeks: 4
+  horizon_weeks: 4
+  dead_band: 0.005
+  predict_months: [1, 2, 3, 4, 5]  # in-season weeks only
+  season_start_month: 7            # season label = harvest year
+
+backtest:
+  model: logistic                  # logistic | gbm
+  feature_cols: [ndvi_chg, ndvi, ret_1, ret_4]
+  min_train_seasons: 2
+  dev_frac: 0.6
+  logistic_C_grid: [0.01, 0.1, 1.0]
+  cost_levels: [0.01, 0.03]
+  bootstrap_block: 8               # 2x horizon: features and targets both overlap (calibrated on random walks)
+  bootstrap_n: 2000
+  seed: 42

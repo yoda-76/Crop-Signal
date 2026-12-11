@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crop health signal — basic UI</title>
+<style>
+  :root { --bg:#f6f7f4; --panel:#ffffff; --ink:#1d2320; --muted:#6b736e; --line:#dfe3de; --accent:#2f6f4e; --accent-soft:#e3efe8; --warn:#8a5a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .tag { font-size:12px; color:var(--warn); background:#fbf3e2; padding:4px 8px; border-radius:4px; }
+  .layout { display:grid; grid-template-columns: 280px 1fr; min-height:calc(100vh - 57px); }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:20px; }
+  main { padding:20px 24px; display:flex; flex-direction:column; gap:16px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; }
+  select, input { width:100%; padding:7px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  button { font:inherit; border:0; border-radius:6px; padding:9px 14px; cursor:pointer; }
+  .primary { background:var(--accent); color:#fff; width:100%; margin-top:18px; }
+  .primary:disabled { background:#9bb5a6; cursor:default; }
+  .secondary { background:#eef1ee; color:var(--ink); width:100%; margin-top:8px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card h2 { font-size:13px; margin:0 0 12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .stages { display:grid; grid-template-columns: repeat(5, 1fr); gap:8px; }
+  .stage { border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12px; }
+  .stage b { display:block; margin-bottom:4px; font-size:13px; }
+  .stage .state { color:var(--muted); }
+  .stage.running { border-color:var(--accent); background:var(--accent-soft); }
+  .stage.done { border-color:var(--accent); }
+  .stage.done .state { color:var(--accent); }
+  .metrics { display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; }
+  .metric .v { font-size:22px; font-weight:600; margin-top:4px; }
+  .metric .k { font-size:12px; color:var(--muted); }
+  .metric .v.empty { color:#b3bab5; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  .note { font-size:12px; color:var(--muted); margin-top:8px; }
+  svg text { font-size:11px; fill:var(--muted); }
+  @media (max-width: 900px) { .layout { grid-template-columns:1fr; } .stages, .metrics { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Crop health signal</h1>
+  <span class="tag">Demo layout — sample data only, not a result</span>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="card" style="padding:14px">
+      <h2 style="margin-bottom:4px">Run settings</h2>
+      <label for="crop">Commodity</label>
+      <select id="crop">
+        <option>Wheat</option><option>Paddy</option><option>Sugarcane</option><option>Cotton</option>
+      </select>
+      <label for="state">State</label>
+      <select id="state"><option>Punjab</option><option>Maharashtra</option><option>Other</option></select>
+      <label for="district">District</label>
+      <select id="district"><option>Sample district A</option><option>Sample district B</option></select>
+      <div class="row">
+        <div><label for="from">From</label><input id="from" type="date" value="2022-01-01"></div>
+        <div><label for="to">To</label><input id="to" type="date" value="2024-12-31"></div>
+      </div>
+      <label for="cloud">Max cloud cover (%)</label>
+      <input id="cloud" type="number" value="30" min="0" max="100">
+      <label for="cost">Round-trip cost (%)</label>
+      <input id="cost" type="number" value="0.1" step="0.05" min="0">
+      <label for="lag">NDVI change window (weeks)</label>
+      <input id="lag" type="number" value="4" min="1" max="12">
+      <button class="primary" id="run">Run pipeline</button>
+      <button class="secondary" id="reset">Reset</button>
+      <p class="note">Settings map to the config file described in the requirements doc.</p>
+    </div>
+  </aside>
+
+  <main>
+    <div class="card">
+      <h2>Pipeline</h2>
+      <div class="stages" id="stages">
+        <div class="stage" data-s="0"><b>1. Ingest</b><span class="state">Waiting</span></div>
+        <div class="stage" data-s="1"><b>2. Process</b><span class="state">Waiting</span></div>
+        <div class="stage" data-s="2"><b>3. Align</b><span class="state">Waiting</span></div>
+        <div class="stage" data-s="3"><b>4. Model</b><span class="state">Waiting</span></div>
+        <div class="stage" data-s="4"><b>5. Backtest</b><span class="state">Waiting</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Backtest summary (test period)</h2>
+      <div class="metrics">
+        <div class="metric"><div class="k">Model hit rate</div><div class="v empty" id="m-hit">—</div></div>
+        <div class="metric"><div class="k">Baseline hit rate</div><div class="v empty" id="m-base">—</div></div>
+        <div class="metric"><div class="k">Return after costs</div><div class="v empty" id="m-ret">—</div></div>
+        <div class="metric"><div class="k">Weeks in test</div><div class="v empty" id="m-weeks">—</div></div>
+      </div>
+      <p class="note">Values appear here only after a real run. The demo button fills sample values to show the layout.</p>
+    </div>
+
+    <div class="card">
+      <h2>Weekly NDVI vs. price index (sample)</h2>
+      <svg id="chart" viewBox="0 0 640 220" width="100%" height="220" role="img" aria-label="Sample line chart"></svg>
+      <p class="note">Dashed lines mark the split between training, validation, and test periods.</p>
+    </div>
+
+    <div class="card">
+      <h2>Results by season (sample)</h2>
+      <table>
+        <thead><tr><th>Season</th><th>Weeks</th><th>Hit rate</th><th>Baseline</th><th>Return after costs</th></tr></thead>
+        <tbody id="rows">
+          <tr><td colspan="5" style="color:var(--muted)">No run yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const stages = Array.from(document.querySelectorAll('.stage'));
+  const runBtn = document.getElementById('run');
+  const resetBtn = document.getElementById('reset');
+  const chart = document.getElementById('chart');
+  const rows = document.getElementById('rows');
+  const metricIds = ['m-hit','m-base','m-ret','m-weeks'];
+
+  // Sample series for layout only. Not from real data.
+  const weeks = 52 * 2;
+  const ndvi = [], price = [];
+  for (let i = 0; i < weeks; i++) {
+    ndvi.push(0.35 + 0.25 * Math.sin((i / 52) * 2 * Math.PI) + 0.03 * Math.sin(i * 1.7));
+    price.push(100 + 8 * Math.sin((i / 52) * 2 * Math.PI + 0.6) + 2 * Math.sin(i * 0.9));
+  }
+
+  function drawChart() {
+    const W = 640, H = 220, pad = 30;
+    const x = i => pad + (i / (weeks - 1)) * (W - 2 * pad);
+    const yN = v => H - pad - ((v - 0.05) / 0.7) * (H - 2 * pad);
+    const yP = v => H - pad - ((v - 88) / 28) * (H - 2 * pad);
+    const line = (arr, y) => arr.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+    const cut1 = x(Math.floor(weeks * 0.6)), cut2 = x(Math.floor(weeks * 0.8));
+    chart.innerHTML =
+      '<line x1="'+cut1+'" x2="'+cut1+'" y1="'+pad+'" y2="'+(H-pad)+'" stroke="#b3bab5" stroke-dasharray="4 4"/>' +
+      '<line x1="'+cut2+'" x2="'+cut2+'" y1="'+pad+'" y2="'+(H-pad)+'" stroke="#b3bab5" stroke-dasharray="4 4"/>' +
+      '<path d="'+line(ndvi, yN)+'" fill="none" stroke="#2f6f4e" stroke-width="2"/>' +
+      '<path d="'+line(price, yP)+'" fill="none" stroke="#b5651d" stroke-width="2" opacity="0.8"/>' +
+      '<text x="'+pad+'" y="16">NDVI (green)</text>' +
+      '<text x="'+(W-pad-90)+'" y="16">Price index (orange)</text>' +
+      '<text x="'+(cut1+4)+'" y="'+(H-10)+'">validation</text>' +
+      '<text x="'+(cut2+4)+'" y="'+(H-10)+'">test</text>';
+  }
+
+  function setStage(i, state) {
+    const el = stages[i];
+    el.classList.toggle('running', state === 'running');
+    el.classList.toggle('done', state === 'done');
+    el.querySelector('.state').textContent = state === 'running' ? 'Running…' : state === 'done' ? 'Done' : 'Waiting';
+  }
+
+  function resetAll() {
+    stages.forEach((_, i) => setStage(i, 'waiting'));
+    metricIds.forEach(id => { const el = document.getElementById(id); el.textContent = '—'; el.classList.add('empty'); });
+    rows.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">No run yet.</td></tr>';
+  }
+
+  function fillSample() {
+    const sample = [
+      ['Season 2022', 26, '54%', '51%', '+1.8%'],
+      ['Season 2023', 26, '57%', '50%', '+2.6%'],
+      ['Season 2024', 26, '52%', '49%', '−0.4%']
+    ];
+    rows.innerHTML = sample.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('');
+    const vals = { 'm-hit':'55%', 'm-base':'50%', 'm-ret':'+1.3%', 'm-weeks':'26' };
+    Object.entries(vals).forEach(([id, v]) => { const el = document.getElementById(id); el.textContent = v; el.classList.remove('empty'); });
+  }
+
+  runBtn.addEventListener('click', function () {
+    runBtn.disabled = true;
+    resetAll();
+    let i = 0;
+    (function step() {
+      if (i > 0) setStage(i - 1, 'done');
+      if (i < stages.length) {
+        setStage(i, 'running');
+        i++;
+        setTimeout(step, 700);
+      } else {
+        fillSample();
+        runBtn.disabled = false;
+      }
+    })();
+  });
+
+  resetBtn.addEventListener('click', resetAll);
+  drawChart();
+})();
+</script>
+</body>
+</html>
